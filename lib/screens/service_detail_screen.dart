@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import '../models/user_session.dart';
@@ -100,9 +101,20 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
   void _callSeller() {
     final phone = widget.service['seller_phone'] ?? '';
     if (phone.isEmpty) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Calling $phone...')),
-    );
+    _launchPhone(phone);
+  }
+
+  Future<void> _launchPhone(String phone) async {
+    final url = 'tel:$phone';
+    if (await canLaunchUrl(Uri.parse(url))) {
+      await launchUrl(Uri.parse(url));
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not launch phone dialer')),
+        );
+      }
+    }
   }
 
   @override
@@ -155,7 +167,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              service['name'] ?? 'Service',
+              service['name'] ?? 'Food Item',
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.black),
             ),
             const SizedBox(height: 8),
@@ -190,61 +202,78 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.black),
             ),
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.inputFill,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: AppColors.yellow,
-                        child: Text(
-                          sellerName.isNotEmpty ? sellerName[0].toUpperCase() : 'U',
-                          style: const TextStyle(color: AppColors.black, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              sellerName,
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.black, fontSize: 16),
-                            ),
-                            if (sellerBusiness.isNotEmpty)
-                              Text(
-                                sellerBusiness,
-                                style: const TextStyle(color: AppColors.yellow, fontSize: 13, fontWeight: FontWeight.w600),
-                              ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.phone_rounded, color: AppColors.yellow),
-                        onPressed: _callSeller,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (sellerAddress.isNotEmpty)
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                final sellerId = int.tryParse(service['seller_id']?.toString() ?? '0') ?? 0;
+                Navigator.pushNamed(context, '/seller-profile', arguments: {
+                  'id': sellerId,
+                  'name': sellerName,
+                  'phone': service['seller_phone'] ?? '',
+                  'business_name': sellerBusiness,
+                  'about_us': sellerAbout,
+                  'address': sellerAddress,
+                  'opening_time': service['opening_time'] ?? '',
+                  'closing_time': service['closing_time'] ?? '',
+                  'days_open': service['days_open'] ?? '1,2,3,4,5,6',
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.inputFill,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
                       children: [
-                        const Icon(Icons.location_on_rounded, size: 16, color: AppColors.grey),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(sellerAddress, style: const TextStyle(color: AppColors.grey, fontSize: 13))),
+                        CircleAvatar(
+                          backgroundColor: AppColors.yellow,
+                          child: Text(
+                            sellerName.isNotEmpty ? sellerName[0].toUpperCase() : 'U',
+                            style: const TextStyle(color: AppColors.black, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                sellerName,
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.black, fontSize: 16),
+                              ),
+                              if (sellerBusiness.isNotEmpty)
+                                Text(
+                                  sellerBusiness,
+                                  style: const TextStyle(color: AppColors.yellow, fontSize: 13, fontWeight: FontWeight.w600),
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.phone_rounded, color: AppColors.yellow),
+                          onPressed: _callSeller,
+                        ),
                       ],
                     ),
-                  if (sellerAbout.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(sellerAbout, style: const TextStyle(color: AppColors.grey, fontSize: 13)),
+                    const SizedBox(height: 12),
+                    if (sellerAddress.isNotEmpty)
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_rounded, size: 16, color: AppColors.grey),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(sellerAddress, style: const TextStyle(color: AppColors.grey, fontSize: 13))),
+                        ],
+                      ),
+                    if (sellerAbout.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(sellerAbout, style: const TextStyle(color: AppColors.grey, fontSize: 13)),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 24),
@@ -391,11 +420,9 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final service = widget.service;
-
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Service Details'),
+        title: const Text('Food Details'),
         backgroundColor: AppColors.black,
         foregroundColor: AppColors.yellow,
         leading: Builder(

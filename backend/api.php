@@ -13,14 +13,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-$host = 'localhost';
-$user = 'root';
-$pass = 'kelvin12345';
-$dbname = 'flexy_db';
+$host = getenv('DB_HOST') ?: 'localhost';
+$user = getenv('DB_USER') ?: 'root';
+$pass = getenv('DB_PASSWORD') ?: 'kelvin12345';
+$dbname = getenv('DB_NAME') ?: 'flexy_db';
 
 $conn = new mysqli($host, $user, $pass, $dbname);
 if ($conn->connect_error) {
-    echo json_encode(['success' => false, 'message' => 'DB connection failed']);
+    echo json_encode(['success' => false, 'message' => 'DB connection failed: ' . $conn->connect_error]);
     exit;
 }
 
@@ -91,11 +91,12 @@ elseif ($action === 'login') {
 }
 
 elseif ($action === 'health') {
-    sendJson(['success' => true, 'database' => 'connected']);
+    $connected = $conn->connect_error === null;
+    sendJson(['success' => $connected, 'database' => $connected ? 'connected' : 'disconnected']);
 }
 
 elseif ($action === 'list_users') {
-    $result = $conn->query("SELECT id, name, phone, user_type, business_name, about_us, address, created_at FROM users ORDER BY created_at DESC");
+    $result = $conn->query("SELECT id, name, phone, user_type, business_name, about_us, address, latitude, longitude, created_at FROM users ORDER BY created_at DESC");
     $users = [];
     while ($row = $result->fetch_assoc()) {
         $users[] = $row;
@@ -183,16 +184,17 @@ elseif ($action === 'create_service') {
     $price = (float)($input['price'] ?? 0);
     $duration = trim($input['duration'] ?? '30 min');
     $imageUrl = trim($input['image_url'] ?? '');
+    $category = trim($input['category'] ?? 'other');
 
     if ($name === '') {
-        sendJson(['success' => false, 'message' => 'Service name is required']);
+        sendJson(['success' => false, 'message' => 'Food name is required']);
     }
 
-    $conn->query("INSERT INTO services (seller_id, name, description, price, duration, image_url) VALUES ($sellerId, '$name', '$description', $price, '$duration', '$imageUrl')");
+    $conn->query("INSERT INTO services (seller_id, category, name, description, price, duration, image_url) VALUES ($sellerId, '$category', '$name', '$description', $price, '$duration', '$imageUrl')");
     if ($conn->affected_rows > 0) {
-        sendJson(['success' => true, 'message' => 'Service created successfully']);
+        sendJson(['success' => true, 'message' => 'Food created successfully']);
     } else {
-        sendJson(['success' => false, 'message' => 'Failed to create service']);
+        sendJson(['success' => false, 'message' => 'Failed to create food']);
     }
 }
 
@@ -203,6 +205,13 @@ elseif ($action === 'update_service') {
     $price = (float)($input['price'] ?? 0);
     $duration = trim($input['duration'] ?? '30 min');
     $imageUrl = trim($input['image_url'] ?? '');
+    $category = trim($input['category'] ?? 'other');
+
+    if ($serviceId === 0) {
+        sendJson(['success' => false, 'message' => 'Food ID is required']);
+    }
+
+    $conn->query("UPDATE services SET name='$name', description='$description', price=$price, duration='$duration', image_url='$imageUrl', category='$category' WHERE id=$serviceId");
 
     if ($serviceId === 0) {
         sendJson(['success' => false, 'message' => 'Service ID is required']);
@@ -227,17 +236,35 @@ elseif ($action === 'delete_service') {
 }
 
 elseif ($action === 'list_all_services') {
-    $result = $conn->query("SELECT s.*, u.name as seller_name, u.phone as seller_phone, u.business_name as seller_business, u.address as seller_address, u.about_us as seller_about FROM services s JOIN users u ON s.seller_id = u.id ORDER BY s.created_at DESC");
+    $userLat = isset($input['user_lat']) ? (float)$input['user_lat'] : null;
+    $userLng = isset($input['user_lng']) ? (float)$input['user_lng'] : null;
+    $radiusKm = isset($input['radius_km']) ? (float)$input['radius_km'] : 50;
+
+    $result = $conn->query("SELECT s.*, u.name as seller_name, u.phone as seller_phone, u.business_name as seller_business, u.address as seller_address, u.about_us as seller_about, u.latitude, u.longitude, u.opening_time, u.closing_time, u.days_open, COALESCE(AVG(r.rating), 0) as avg_rating, COUNT(r.id) as review_count FROM services s JOIN users u ON s.seller_id = u.id LEFT JOIN reviews r ON r.service_id = s.id GROUP BY s.id ORDER BY s.created_at DESC");
     $services = [];
     while ($row = $result->fetch_assoc()) {
+        if ($userLat !== null && $userLng !== null && $row['latitude'] !== null && $row['longitude'] !== null) {
+            $dLat = deg2rad($userLat - (float)$row['latitude']);
+            $dLng = deg2rad($userLng - (float)$row['longitude']);
+            $a = sin($dLat/2) * sin($dLat/2) + cos(deg2rad($userLat)) * cos(deg2rad((float)$row['latitude'])) * sin($dLng/2) * sin($dLng/2);
+            $c = 2 * atan2(sqrt($a), sqrt(1-$a));
+            $distance = 6371 * $c;
+            if ($distance > $radiusKm) continue;
+            $row['distance_km'] = round($distance, 2);
+        }
         $services[] = $row;
     }
+    usort($services, function($a, $b) use ($userLat, $userLng) {
+        $da = $a['distance_km'] ?? 999999;
+        $db = $b['distance_km'] ?? 999999;
+        return $da <=> $db;
+    });
     sendJson(['success' => true, 'services' => $services]);
 }
 
 elseif ($action === 'get_service_details') {
     $serviceId = (int)($input['service_id'] ?? $_GET['service_id'] ?? 0);
-    $result = $conn->query("SELECT s.*, u.name as seller_name, u.phone as seller_phone, u.business_name as seller_business, u.address as seller_address, u.about_us as seller_about FROM services s JOIN users u ON s.seller_id = u.id WHERE s.id=$serviceId");
+    $result = $conn->query("SELECT s.*, u.id as seller_id, u.name as seller_name, u.phone as seller_phone, u.business_name as seller_business, u.address as seller_address, u.about_us as seller_about, u.opening_time, u.closing_time, u.days_open FROM services s JOIN users u ON s.seller_id = u.id WHERE s.id=$serviceId");
     if ($result && $result->num_rows === 0) {
         sendJson(['success' => false, 'message' => 'Service not found']);
     }
@@ -355,6 +382,8 @@ elseif ($action === 'update_profile') {
     $opening_time = trim($input['opening_time'] ?? '');
     $closing_time = trim($input['closing_time'] ?? '');
     $days_open = trim($input['days_open'] ?? '');
+    $latitude = isset($input['latitude']) ? (float)$input['latitude'] : null;
+    $longitude = isset($input['longitude']) ? (float)$input['longitude'] : null;
 
     if ($userId === 0 || $name === '' || $phone === '') {
         sendJson(['success' => false, 'message' => 'Name and phone are required']);
@@ -366,7 +395,7 @@ elseif ($action === 'update_profile') {
         sendJson(['success' => false, 'message' => 'Phone already taken']);
     }
 
-    $conn->query("UPDATE users SET name='$name', phone='$phone', address='$address', about_us='$about_us', opening_time='$opening_time', closing_time='$closing_time', days_open='$days_open' WHERE id=$userId");
+    $conn->query("UPDATE users SET name='$name', phone='$phone', address='$address', about_us='$about_us', opening_time='$opening_time', closing_time='$closing_time', days_open='$days_open', latitude=$latitude, longitude=$longitude WHERE id=$userId");
     if ($conn->affected_rows >= 0) {
         sendJson(['success' => true, 'message' => 'Profile updated']);
     } else {

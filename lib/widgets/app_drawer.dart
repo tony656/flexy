@@ -101,6 +101,7 @@ class AppDrawer extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 children: [
+                  // ───── Primary actions (most used) ─────
                   _DrawerItem(
                     icon: Icons.home_rounded,
                     label: 'Home',
@@ -128,14 +129,6 @@ class AppDrawer extends StatelessWidget {
                       }
                     },
                   ),
-                  _DrawerItem(
-                    icon: Icons.person_rounded,
-                    label: 'Profile',
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.pushNamed(context, '/profile');
-                    },
-                  ),
                   if (!UserSession.isAdmin && !UserSession.isSeller && !UserSession.isDeliveryGuy)
                     _DrawerItem(
                       icon: Icons.explore_rounded,
@@ -143,6 +136,15 @@ class AppDrawer extends StatelessWidget {
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.pushNamed(context, '/buyer-dashboard');
+                      },
+                    ),
+                  if (!UserSession.isAdmin && !UserSession.isSeller && !UserSession.isDeliveryGuy)
+                    _DrawerItem(
+                      icon: Icons.restaurant_rounded,
+                      label: 'Restaurants',
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.pushNamed(context, '/restaurants');
                       },
                     ),
                   if (!UserSession.isAdmin && !UserSession.isSeller && !UserSession.isDeliveryGuy)
@@ -190,6 +192,25 @@ class AppDrawer extends StatelessWidget {
                         Navigator.pushNamed(context, '/seller-reviews');
                       },
                     ),
+                  if (UserSession.isDeliveryGuy)
+                    _DrawerItem(
+                      icon: Icons.local_shipping_rounded,
+                      label: 'My Deliveries',
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.pushNamed(context, '/delivery-dashboard');
+                      },
+                    ),
+
+                  // ───── Secondary actions ─────
+                  _DrawerItem(
+                    icon: Icons.person_rounded,
+                    label: 'Profile',
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.pushNamed(context, '/profile');
+                    },
+                  ),
                   if (UserSession.isAdmin)
                     _DrawerItem(
                       icon: Icons.people_alt_rounded,
@@ -209,15 +230,8 @@ class AppDrawer extends StatelessWidget {
                         Navigator.pushNamed(context, '/create-user');
                       },
                     ),
-                  if (UserSession.isDeliveryGuy)
-                    _DrawerItem(
-                      icon: Icons.local_shipping_rounded,
-                      label: 'My Deliveries',
-                      onTap: () {
-                        Navigator.pop(context);
-                        Navigator.pushNamed(context, '/delivery-dashboard');
-                      },
-                    ),
+
+                  // ───── Configuration (least used) ─────
                   _DrawerItem(
                     icon: Icons.settings_rounded,
                     label: 'Settings',
@@ -230,7 +244,7 @@ class AppDrawer extends StatelessWidget {
               ),
             ),
 
-            // Footer / logout
+            // Footer / logout (always last)
             const Divider(color: Color(0xFF2A2A2A), height: 1),
             _DrawerItem(
               icon: Icons.logout_rounded,

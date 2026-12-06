@@ -1,0 +1,10 @@
+RewriteEngine On
+
+# CORS headers for all responses (including proxied Node.js app)
+Header always set Access-Control-Allow-Origin "*"
+Header always set Access-Control-Allow-Methods "GET, POST, OPTIONS"
+Header always set Access-Control-Allow-Headers "Content-Type"
+
+# Handle CORS preflight directly at Apache level
+RewriteCond %{REQUEST_METHOD} OPTIONS
+RewriteRule ^(.*)$ - [R=204,L]

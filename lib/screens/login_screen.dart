@@ -32,7 +32,11 @@ class _LoginScreenState extends State<LoginScreen> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Login successful')));
         final userType = result['user']['user_type'];
-        if (userType == 'admin') {
+
+        // Prompt to set location if not set yet
+        if (!UserSession.hasLocation) {
+          Navigator.pushReplacementNamed(context, '/location-picker');
+        } else if (userType == 'admin') {
           Navigator.pushReplacementNamed(context, '/manage-users');
         } else if (userType == 'seller') {
           Navigator.pushReplacementNamed(context, '/seller-dashboard');

@@ -16,6 +16,8 @@ import 'screens/seller_orders_screen.dart';
 import 'screens/seller_reviews_screen.dart';
 import 'screens/seller_profile_screen.dart';
 import 'screens/order_detail_screen.dart';
+import 'screens/restaurants_screen.dart';
+import 'screens/location_picker_screen.dart';
 import 'screens/delivery_guy_dashboard_screen.dart';
 import 'screens/create_user_screen.dart';
 import 'models/user_session.dart';
@@ -89,6 +91,8 @@ class _MyAppState extends State<MyApp> {
           return DbStatusIndicator(child: OrderDetailScreen(order: (args as Map<String, dynamic>? ?? {})));
         },
         '/delivery-dashboard': (context) => DbStatusIndicator(child: const DeliveryGuyDashboardScreen()),
+        '/restaurants': (context) => DbStatusIndicator(child: const RestaurantsScreen()),
+        '/location-picker': (context) => const LocationPickerScreen(),
         '/create-user': (context) => DbStatusIndicator(child: const CreateUserScreen()),
       },
     );

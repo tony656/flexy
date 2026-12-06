@@ -21,16 +21,17 @@ class _DbStatusIndicatorState extends State<DbStatusIndicator> {
 
   Future<void> _checkHealth() async {
     try {
-      final result = await ApiService.checkHealth().timeout(const Duration(seconds: 3));
+      final result = await ApiService.checkHealth().timeout(const Duration(seconds: 10));
       if (mounted) setState(() {
         _connected = result['success'] == true;
         _checking = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (mounted) setState(() {
         _connected = false;
         _checking = false;
       });
+      print('DB health check failed: $e');
     }
   }
 

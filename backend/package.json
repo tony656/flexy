@@ -1,0 +1,18 @@
+{
+  "name": "flexy-backend",
+  "version": "1.0.0",
+  "description": "Flexy mobile app Node.js backend API",
+  "main": "node.js",
+  "scripts": {
+    "start": "node node.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "mysql2": "^3.6.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

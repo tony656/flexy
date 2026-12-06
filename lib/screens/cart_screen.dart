@@ -201,7 +201,7 @@ class _CartScreenState extends State<CartScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            item['service_name'] ?? 'Service',
+                            item['service_name'] ?? 'Food Item',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -458,7 +458,7 @@ class _CartScreenState extends State<CartScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Browse the dashboard and add services\nto get started.',
+              'Browse the dashboard and add food items\nto get started.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: AppColors.grey,

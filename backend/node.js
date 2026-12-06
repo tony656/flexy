@@ -4,17 +4,18 @@ const bcrypt = require("bcryptjs");
 const mysql = require("mysql2/promise");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 8090;
 
 app.use(cors());
 app.use(express.json());
 
 // ── Database pool ───────────────────────────────────────────
 const pool = mysql.createPool({
-  host: "localhost",
-  user: "root",
-  password: "kelvin12345",
-  database: "flexy_db",
+  host: process.env.DB_HOST || "localhost",
+  user: process.env.DB_USER || "nizelzxk_flexy",
+  password: process.env.DB_PASSWORD || "flexy2026@",
+  database: process.env.DB_NAME || "nizelzxk_flexy",
+  port: parseInt(process.env.DB_PORT || "3306", 10),
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
@@ -22,7 +23,16 @@ const pool = mysql.createPool({
 });
 
 // ── Helpers ─────────────────────────────────────────────────
-const sendJson = (res, data) => res.json(data);
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+const sendJson = (res, data, status = 200) => {
+  res.set(corsHeaders);
+  res.status(status).json(data);
+};
 
 // Escape helper for safe string interpolation (mirrors mysqli real_escape_string)
 async function esc(conn, value) {
@@ -54,7 +64,13 @@ function calculateOpenStatus(user) {
 }
 
 // ── Main router (all actions go through ?action=...) ────────
-app.all("/", async (req, res) => {
+app.all(["/", "/node.php", "/api", "/api/"], async (req, res) => {
+  // ── CORS preflight ────────────────────────────────────────
+  if (req.method === "OPTIONS") {
+    res.set(corsHeaders);
+    return res.status(204).end();
+  }
+
   const input = { ...req.query, ...req.body };
   const action = req.query.action || "";
 
@@ -126,7 +142,16 @@ app.all("/", async (req, res) => {
       }
 
       const user = rows[0];
-      const ok = await bcrypt.compare(password, user.password);
+      let ok = false;
+      try {
+        ok = await bcrypt.compare(password, user.password || "");
+      } catch (bcryptErr) {
+        console.error("Bcrypt compare error:", bcryptErr);
+        return sendJson(res, {
+          success: false,
+          message: "Invalid phone or password",
+        });
+      }
       if (!ok) {
         return sendJson(res, {
           success: false,
@@ -151,15 +176,31 @@ app.all("/", async (req, res) => {
 
     // ── health ──────────────────────────────────────────────
     if (action === "health") {
-      return sendJson(res, { success: true, database: "connected" });
+      try {
+        await pool.query("SELECT 1 AS connected");
+        return sendJson(res, { success: true, database: "connected" });
+      } catch (err) {
+        return sendJson(res, {
+          success: false,
+          database: "disconnected",
+          code: err.code,
+          message: err.message,
+        });
+      }
     }
 
     // ── list_users ──────────────────────────────────────────
     if (action === "list_users") {
-      const [users] = await conn.query(
-        `SELECT id, name, phone, user_type, business_name, about_us, address, created_at
-         FROM users ORDER BY created_at DESC`,
-      );
+      const userType = input.user_type || "";
+      let query = `SELECT id, name, phone, user_type, business_name, about_us, address, latitude, longitude, opening_time, closing_time, days_open, created_at
+                   FROM users`;
+      const params = [];
+      if (userType) {
+        query += ` WHERE user_type = ?`;
+        params.push(userType);
+      }
+      query += ` ORDER BY created_at DESC`;
+      const [users] = await conn.query(query, params);
       return sendJson(res, { success: true, users });
     }
 
@@ -278,18 +319,19 @@ app.all("/", async (req, res) => {
       const price = parseFloat(input.price || 0);
       const duration = (input.duration || "30 min").trim();
       const imageUrl = (input.image_url || "").trim();
+      const category = (input.category || "other").trim();
 
       if (!name) {
         return sendJson(res, {
           success: false,
-          message: "Service name is required",
+          message: "Food name is required",
         });
       }
 
       const [result] = await conn.query(
-        `INSERT INTO services (seller_id, name, description, price, duration, image_url)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [sellerId, name, description, price, duration, imageUrl],
+        `INSERT INTO services (seller_id, category, name, description, price, duration, image_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [sellerId, category, name, description, price, duration, imageUrl],
       );
       if (result.affectedRows > 0) {
         return sendJson(res, {
@@ -311,18 +353,19 @@ app.all("/", async (req, res) => {
       const price = parseFloat(input.price || 0);
       const duration = (input.duration || "30 min").trim();
       const imageUrl = (input.image_url || "").trim();
+      const category = (input.category || "other").trim();
 
       if (serviceId === 0) {
         return sendJson(res, {
           success: false,
-          message: "Service ID is required",
+          message: "Food ID is required",
         });
       }
 
       const [result] = await conn.query(
-        `UPDATE services SET name = ?, description = ?, price = ?, duration = ?, image_url = ?
+        `UPDATE services SET name = ?, description = ?, price = ?, duration = ?, image_url = ?, category = ?
          WHERE id = ?`,
-        [name, description, price, duration, imageUrl, serviceId],
+        [name, description, price, duration, imageUrl, category, serviceId],
       );
       if (result.affectedRows > 0) {
         return sendJson(res, {
@@ -350,13 +393,40 @@ app.all("/", async (req, res) => {
 
     // ── list_all_services ───────────────────────────────────
     if (action === "list_all_services") {
-      const [services] = await conn.query(
-        `SELECT s.*, u.name as seller_name, u.phone as seller_phone,
-                u.business_name as seller_business, u.address as seller_address,
-                u.about_us as seller_about
-         FROM services s JOIN users u ON s.seller_id = u.id
-         ORDER BY s.created_at DESC`,
-      );
+      const userLat = parseFloat(input.user_lat);
+      const userLng = parseFloat(input.user_lng);
+      const radiusKm = parseFloat(input.radius_km || 50);
+
+      let query = `SELECT s.*, u.name as seller_name, u.phone as seller_phone,
+              u.business_name as seller_business, u.address as seller_address,
+              u.about_us as seller_about, u.latitude, u.longitude,
+              u.opening_time, u.closing_time, u.days_open,
+              COALESCE(AVG(r.rating), 0) as avg_rating,
+              COUNT(r.id) as review_count
+       FROM services s
+       JOIN users u ON s.seller_id = u.id
+       LEFT JOIN reviews r ON r.service_id = s.id`;
+
+      const params = [];
+      if (!isNaN(userLat) && !isNaN(userLng)) {
+        query += `,
+              (6371 * ACOS(
+                COS(RADIANS(?)) * COS(RADIANS(u.latitude)) *
+                COS(RADIANS(u.longitude) - RADIANS(?)) +
+                SIN(RADIANS(?)) * SIN(RADIANS(u.latitude))
+              )) AS distance_km`;
+        params.push(userLat, userLng, userLat);
+      }
+      query += ` GROUP BY s.id`;
+
+      if (!isNaN(userLat) && !isNaN(userLng)) {
+        query += ` HAVING distance_km <= ?`;
+        params.push(radiusKm);
+      }
+
+      query += ` ORDER BY ${!isNaN(userLat) && !isNaN(userLng) ? 'distance_km' : 's.created_at'} DESC`;
+
+      const [services] = await conn.query(query, params);
       return sendJson(res, { success: true, services });
     }
 
@@ -364,9 +434,9 @@ app.all("/", async (req, res) => {
     if (action === "get_service_details") {
       const serviceId = parseInt(input.service_id || 0, 10);
       const [rows] = await conn.query(
-        `SELECT s.*, u.name as seller_name, u.phone as seller_phone,
+        `SELECT s.*, u.id as seller_id, u.name as seller_name, u.phone as seller_phone,
                 u.business_name as seller_business, u.address as seller_address,
-                u.about_us as seller_about
+                u.about_us as seller_about, u.opening_time, u.closing_time, u.days_open
          FROM services s JOIN users u ON s.seller_id = u.id
          WHERE s.id = ?`,
         [serviceId],
@@ -531,6 +601,8 @@ app.all("/", async (req, res) => {
       const openingTime = (input.opening_time || "").trim();
       const closingTime = (input.closing_time || "").trim();
       const daysOpen = (input.days_open || "").trim();
+      const latitude = parseFloat(input.latitude);
+      const longitude = parseFloat(input.longitude);
 
       if (!userId || !name || !phone) {
         return sendJson(res, {
@@ -553,7 +625,8 @@ app.all("/", async (req, res) => {
       await conn.query(
         `UPDATE users
          SET name = ?, phone = ?, address = ?, about_us = ?,
-             opening_time = ?, closing_time = ?, days_open = ?
+             opening_time = ?, closing_time = ?, days_open = ?,
+             latitude = ?, longitude = ?
          WHERE id = ?`,
         [
           name,
@@ -563,6 +636,8 @@ app.all("/", async (req, res) => {
           openingTime,
           closingTime,
           daysOpen,
+          latitude,
+          longitude,
           userId,
         ],
       );
@@ -949,16 +1024,70 @@ app.all("/", async (req, res) => {
       return sendJson(res, { success: true, reviews });
     }
 
+    // ── db_test ─────────────────────────────────────────────
+    if (action === "db_test") {
+      try {
+        await pool.query("SELECT 1 AS connected");
+        return sendJson(res, {
+          success: true,
+          message: "Database connected",
+          host: process.env.DB_HOST || "gilgali.co.tz",
+          database: process.env.DB_NAME || "nizelzxk_flexy",
+        });
+      } catch (err) {
+        return sendJson(res, {
+          success: false,
+          message: "Database connection failed",
+          code: err.code,
+          errno: err.errno,
+          sqlMessage: err.sqlMessage,
+          sqlState: err.sqlState,
+        });
+      }
+    }
+
     // ── unknown ─────────────────────────────────────────────
     return sendJson(res, { success: false, message: "Unknown action" });
   } catch (err) {
     console.error("API error:", err);
-    return sendJson(res, { success: false, message: "Server error" });
+    return sendJson(res, {
+      success: false,
+      message: "Server error",
+      code: err.code,
+      errno: err.errno,
+      sqlMessage: err.sqlMessage,
+    });
   } finally {
     if (conn) conn.release();
   }
 });
 
+// ── Catch-all 404 (JSON instead of HTML "Cannot GET") ────────
+app.use("*", (req, res) => {
+  sendJson(res, {
+    success: false,
+    message: `Endpoint not found: ${req.method} ${req.originalUrl}`,
+    available: ["GET/POST /api?action=health, list_all_services, ...],
+  }, 404);
+});
+
+// ── Global error handler ─────────────────────────────────────
+app.use((err, req, res, next) => {
+  console.error("Unhandled error:", err);
+  sendJson(res, {
+    success: false,
+    message: "Internal server error",
+  }, 500);
+});
+
+// ── Prevent crashes from unhandled rejections ────────────────
+process.on("unhandledRejection", (reason, promise) => {
+  console.error("Unhandled Rejection at:", promise, "reason:", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught Exception:", err);
+});
+
 app.listen(PORT, () => {
-  console.log(`Flexy API running on http://localhost:${PORT}`);
+  console.log(`Flexy API running on port ${PORT}`);
 });

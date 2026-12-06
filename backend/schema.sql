@@ -10,12 +10,15 @@ CREATE TABLE IF NOT EXISTS users (
     business_name VARCHAR(200),
     about_us TEXT,
     address TEXT,
+    latitude DECIMAL(10, 8),
+    longitude DECIMAL(11, 8),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS services (
     id INT AUTO_INCREMENT PRIMARY KEY,
     seller_id INT NOT NULL,
+    category ENUM('drinks', 'bites', 'main_course', 'desserts', 'other') DEFAULT 'other',
     name VARCHAR(200) NOT NULL,
     description TEXT,
     price DECIMAL(10,2) NOT NULL DEFAULT 0.00,
