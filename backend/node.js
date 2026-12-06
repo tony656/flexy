@@ -11,7 +11,7 @@ app.use(express.json());
 
 // ── Database pool ───────────────────────────────────────────
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || "localhost",
+  host: process.env.DB_HOST || "https://server146.web-hosting.com",
   user: process.env.DB_USER || "nizelzxk_flexy",
   password: process.env.DB_PASSWORD || "flexy2026@",
   database: process.env.DB_NAME || "nizelzxk_flexy",
