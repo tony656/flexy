@@ -1067,7 +1067,7 @@ app.use("*", (req, res) => {
   sendJson(res, {
     success: false,
     message: `Endpoint not found: ${req.method} ${req.originalUrl}`,
-    available: ["GET/POST /api?action=health, list_all_services, ...],
+    available: ["GET/POST /api?action=health, list_all_services"],
   }, 404);
 });
 
